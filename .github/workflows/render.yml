@@ -152,7 +152,7 @@ jobs:
           H="${SIZE#*x}"; dest="projects/$PROJECT/frames$H"; mkdir -p "$dest"
           find "projects/$PROJECT" -mindepth 2 -name '*.jpg' -exec mv -f {} "$dest/" \; 2>/dev/null || true
           find "$dest" -mindepth 2 -name '*.jpg' -exec mv -f {} "$dest/" \;
-          ls "$dest" | head; ls "$dest" | tail
+          ls "$dest" | head -5 || true; ls "$dest" | tail -5 || true
           count=$(find "$dest" -maxdepth 1 -name '*.jpg' -size +0c | wc -l)
           echo "total frames in $dest: $count"
           python - "$count" <<'PY'
