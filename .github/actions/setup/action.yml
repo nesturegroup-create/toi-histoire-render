@@ -1,0 +1,22 @@
+name: Setup render engine
+description: Python 3.12, system cairo/ffmpeg, pinned packages with pip cache
+runs:
+  using: composite
+  steps:
+    - name: System libraries
+      shell: bash
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y -q libcairo2-dev pkg-config python3-dev ffmpeg
+    - name: Python 3.12
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+        cache: pip
+        cache-dependency-path: requirements.txt
+    - name: Pinned packages
+      shell: bash
+      run: |
+        python -m pip install -q --upgrade pip
+        python -m pip install -q -r requirements.txt
+        python -c "import numpy, cv2, cairo, xatlas, PIL; print('engine imports OK')"
