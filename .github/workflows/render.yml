@@ -24,9 +24,6 @@ on:
         options:
           - 1920x1080
           - 1280x720
-  push:
-    paths:
-      - '.trigger-render'
 
 permissions:
   contents: write
@@ -54,8 +51,10 @@ jobs:
       - name: Restore baked-set cache
         uses: actions/cache@v4
         with:
-          path: .toi-cache
-          key: toi-sets-${{ hashFiles('engine/scripts/**') }}
+          path: |
+            .toi-cache
+            !.toi-cache/core-*.so
+          key: toi-sets-${{ hashFiles('engine/scripts/sets/**','engine/scripts/engine/bake.py','engine/scripts/engine/studio.py') }}
           restore-keys: toi-sets-
       - name: Bake sets used by project
         run: python tools/bake_sets.py "projects/$PROJECT"
@@ -95,8 +94,10 @@ jobs:
       - name: Restore baked-set cache
         uses: actions/cache/restore@v4
         with:
-          path: .toi-cache
-          key: toi-sets-${{ hashFiles('engine/scripts/**') }}
+          path: |
+            .toi-cache
+            !.toi-cache/core-*.so
+          key: toi-sets-${{ hashFiles('engine/scripts/sets/**','engine/scripts/engine/bake.py','engine/scripts/engine/studio.py') }}
           restore-keys: toi-sets-
       - name: Render piece ${{ matrix.piece }} of ${{ env.WORKERS }}
         run: |
@@ -148,10 +149,16 @@ jobs:
       - name: Encode video from frames
         run: |
           set -o pipefail
-          count=$(ls "projects/$PROJECT"/frames*/*.jpg | wc -l)
+          count=$(find "projects/$PROJECT" -path '*/frames*/*.jpg' -size +0c | wc -l)
           echo "total frames: $count"
+          python - "$count" <<'PY'
+          import re,sys
+          src=open(f"projects/{__import__('os').environ['PROJECT']}/film.py").read()
+          end=float(re.search(r'END=([0-9.]+)',src).group(1));exp=int(round(end*30))
+          print('expected frames:',exp);assert int(sys.argv[1])==exp,(sys.argv[1],exp)
+          PY
           python engine/scripts/kahani.py render "projects/$PROJECT" \
-            --size "$SIZE" --workers 4 --budget 900 | tee encode.log
+            --size "$SIZE" --workers 2 --budget 900 | tee encode.log
           grep -q "PURA HO GAYA" encode.log
       - name: Quality check and final gate
         run: |
@@ -184,7 +191,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="render-${PROJECT}-${{ github.run_number }}"
+          tag="render-${PROJECT}-${{ github.run_number }}-${{ github.run_attempt }}"
           gh release create "$tag" \
             "projects/$PROJECT/${PROJECT}-1080p.mp4" \
             "projects/$PROJECT/${PROJECT}-720p-playable.mp4" \
