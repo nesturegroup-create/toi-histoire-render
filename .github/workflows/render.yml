@@ -150,7 +150,8 @@ jobs:
         run: |
           set -o pipefail
           H="${SIZE#*x}"; dest="projects/$PROJECT/frames$H"; mkdir -p "$dest"
-          find "projects/$PROJECT" -name '*.jpg' ! -path "$dest/*" -exec mv -f {} "$dest/" \;
+          find "projects/$PROJECT" -mindepth 2 -name '*.jpg' -exec mv -f {} "$dest/" \; 2>/dev/null || true
+          find "$dest" -mindepth 2 -name '*.jpg' -exec mv -f {} "$dest/" \;
           ls "$dest" | head; ls "$dest" | tail
           count=$(find "$dest" -maxdepth 1 -name '*.jpg' -size +0c | wc -l)
           echo "total frames in $dest: $count"
