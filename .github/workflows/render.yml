@@ -149,8 +149,11 @@ jobs:
       - name: Encode video from frames
         run: |
           set -o pipefail
-          count=$(find "projects/$PROJECT" -path '*/frames*/*.jpg' -size +0c | wc -l)
-          echo "total frames: $count"
+          H="${SIZE#*x}"; dest="projects/$PROJECT/frames$H"; mkdir -p "$dest"
+          find "projects/$PROJECT" -name '*.jpg' ! -path "$dest/*" -exec mv -f {} "$dest/" \;
+          ls "$dest" | head; ls "$dest" | tail
+          count=$(find "$dest" -maxdepth 1 -name '*.jpg' -size +0c | wc -l)
+          echo "total frames in $dest: $count"
           python - "$count" <<'PY'
           import re,sys
           src=open(f"projects/{__import__('os').environ['PROJECT']}/film.py").read()
@@ -158,7 +161,7 @@ jobs:
           print('expected frames:',exp);assert int(sys.argv[1])==exp,(sys.argv[1],exp)
           PY
           python engine/scripts/kahani.py render "projects/$PROJECT" \
-            --size "$SIZE" --workers 2 --budget 900 | tee encode.log
+            --size "$SIZE" --workers 2 --budget 300 | tee encode.log
           grep -q "PURA HO GAYA" encode.log
       - name: Quality check and final gate
         run: |
