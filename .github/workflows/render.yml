@@ -102,9 +102,13 @@ jobs:
         run: |
           set -o pipefail
           start=$(date +%s)
-          python engine/scripts/kahani.py render "projects/$PROJECT" \
-            --size "$SIZE" --workers 4 --budget 3300 \
-            --tukda "${{ matrix.piece }}/$WORKERS" | tee render.log
+          for attempt in 1 2 3; do
+            python engine/scripts/kahani.py render "projects/$PROJECT" \
+              --size "$SIZE" --workers 2 --budget 3300 \
+              --tukda "${{ matrix.piece }}/$WORKERS" | tee render.log && break
+            echo "attempt $attempt failed, resuming from frames already drawn"
+            sleep 5
+          done
           grep -q "TUKDA PURA" render.log
           count=$(ls "projects/$PROJECT/frames${SIZE#*x}"/*.jpg | wc -l)
           echo "piece frames: $count"
