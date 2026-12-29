@@ -1,0 +1,193 @@
+name: Render film
+
+# Manual only: Actions minutes are a real budget. The temporary push trigger
+# on .trigger-render exists only so the first verification run can start
+# without the web UI; it is removed after that run passes.
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: Project folder under projects/
+        required: true
+        default: wordsync-shops
+        type: string
+      workers:
+        description: Parallel frame workers
+        required: true
+        default: 10
+        type: number
+      size:
+        description: Frame size
+        required: true
+        default: 1920x1080
+        type: choice
+        options:
+          - 1920x1080
+          - 1280x720
+  push:
+    paths:
+      - '.trigger-render'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: render-${{ inputs.project || 'wordsync-shops' }}
+  cancel-in-progress: false
+
+env:
+  PROJECT: ${{ inputs.project || 'wordsync-shops' }}
+  WORKERS: ${{ inputs.workers || 10 }}
+  SIZE: ${{ inputs.size || '1920x1080' }}
+  KAHANI_CACHE: ${{ github.workspace }}/.toi-cache
+
+jobs:
+  prepare:
+    name: Bake sets and check gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Restore baked-set cache
+        uses: actions/cache@v4
+        with:
+          path: .toi-cache
+          key: toi-sets-${{ hashFiles('engine/scripts/**') }}
+          restore-keys: toi-sets-
+      - name: Bake sets used by project
+        run: python tools/bake_sets.py "projects/$PROJECT"
+      - name: Script and shots gates
+        run: |
+          python engine/scripts/kahani.py darwaza "projects/$PROJECT" script
+          python engine/scripts/kahani.py darwaza "projects/$PROJECT" shots
+      - name: Build worker matrix
+        id: matrix
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          n = max(1, min(20, int(float(os.environ["WORKERS"]))))
+          print("matrix=" + json.dumps({"piece": list(range(1, n + 1))}))
+          PY
+      - name: Summary
+        run: |
+          {
+            echo "### Prepare"
+            echo "- Project: $PROJECT"
+            echo "- Workers: $WORKERS"
+            echo "- Size: $SIZE"
+            echo "- Baked cache: $(du -sh .toi-cache 2>/dev/null | cut -f1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  render:
+    name: Frames piece ${{ matrix.piece }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Restore baked-set cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .toi-cache
+          key: toi-sets-${{ hashFiles('engine/scripts/**') }}
+          restore-keys: toi-sets-
+      - name: Render piece ${{ matrix.piece }} of ${{ env.WORKERS }}
+        run: |
+          set -o pipefail
+          start=$(date +%s)
+          python engine/scripts/kahani.py render "projects/$PROJECT" \
+            --size "$SIZE" --workers 4 --budget 3300 \
+            --tukda "${{ matrix.piece }}/$WORKERS" | tee render.log
+          grep -q "TUKDA PURA" render.log
+          count=$(ls "projects/$PROJECT/frames${SIZE#*x}"/*.jpg | wc -l)
+          echo "piece frames: $count"
+          test "$count" -gt 0
+          {
+            echo "### Piece ${{ matrix.piece }}/$WORKERS"
+            echo "- Frames: $count"
+            echo "- Seconds: $(( $(date +%s) - start ))"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload frames
+        uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.piece }}
+          path: projects/${{ env.PROJECT }}/frames*/*.jpg
+          retention-days: 1
+          if-no-files-found: error
+
+  encode:
+    name: Encode, check, release
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Download all frame pieces
+        uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: projects/${{ env.PROJECT }}/frames${{ env.SIZE == '1920x1080' && '1080' || '720' }}
+      - name: Decode mix audio
+        run: |
+          cd "projects/$PROJECT"
+          ffmpeg -y -v error -i mix.opus -ar 48000 mix.wav
+          ls -lh mix.wav
+      - name: Encode video from frames
+        run: |
+          set -o pipefail
+          count=$(ls "projects/$PROJECT"/frames*/*.jpg | wc -l)
+          echo "total frames: $count"
+          python engine/scripts/kahani.py render "projects/$PROJECT" \
+            --size "$SIZE" --workers 4 --budget 900 | tee encode.log
+          grep -q "PURA HO GAYA" encode.log
+      - name: Quality check and final gate
+        run: |
+          python engine/scripts/kahani.py jaanch "projects/$PROJECT" | tee jaanch.txt
+          python engine/scripts/kahani.py darwaza "projects/$PROJECT" final | tee -a jaanch.txt
+      - name: Make 720p playable copy
+        run: |
+          cd "projects/$PROJECT"
+          src=$(ls -t *-1080p.mp4 *p.mp4 2>/dev/null | head -1)
+          echo "source: $src"
+          ffmpeg -y -v error -i "$src" -vf scale=1280:720 \
+            -c:v libx264 -preset medium -crf 23 -pix_fmt yuv420p -r 30 \
+            -c:a aac -b:a 128k -movflags +faststart "${PROJECT}-720p-playable.mp4"
+          cp "$src" "${PROJECT}-1080p.mp4"
+          ls -lh *.mp4
+          ffprobe -v error -show_entries format=duration,size \
+            -show_entries stream=codec_name,width,height,r_frame_rate \
+            -of default=noprint_wrappers=1 "${PROJECT}-1080p.mp4" | tee probe.txt
+      - name: Upload video artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PROJECT }}-video
+          path: |
+            projects/${{ env.PROJECT }}/${{ env.PROJECT }}-1080p.mp4
+            projects/${{ env.PROJECT }}/${{ env.PROJECT }}-720p-playable.mp4
+            jaanch.txt
+          retention-days: 30
+          if-no-files-found: error
+      - name: Publish release for direct download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="render-${PROJECT}-${{ github.run_number }}"
+          gh release create "$tag" \
+            "projects/$PROJECT/${PROJECT}-1080p.mp4" \
+            "projects/$PROJECT/${PROJECT}-720p-playable.mp4" \
+            --title "$PROJECT render ${{ github.run_number }}" \
+            --notes "Cloud render of $PROJECT at $SIZE with $WORKERS workers. 720p copy plays in chat, 1080p is the master."
+          {
+            echo "### Done"
+            echo "- Release: $tag"
+            echo "- Files: ${PROJECT}-1080p.mp4, ${PROJECT}-720p-playable.mp4"
+          } >> "$GITHUB_STEP_SUMMARY"
