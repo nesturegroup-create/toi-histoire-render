@@ -17,7 +17,7 @@ def build(force=False):
     if os.path.exists(out) and not force:return out
     err=''
     for c in compilers():
-        for fl in(['-march=native'],[]):
+        for fl in(['-march=x86-64-v2'],[]):
             r=subprocess.run(c+['-O3','-ffast-math','-fno-finite-math-only','-shared','-fPIC','-pthread','-std=gnu11',*fl,'-o',out+'.tmp',*src,'-lm'],capture_output=True,text=True)
             if r.returncode==0:
                 try:ctypes.CDLL(out+'.tmp')
