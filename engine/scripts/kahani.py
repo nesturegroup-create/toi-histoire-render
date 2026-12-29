@@ -87,7 +87,9 @@ def worker(a):
         if time.time()>dead:print(f'worker {k} time budget khatam frame {i}',flush=True);return c,2
         if mem>lim:print(f'worker {k} memory guard frame {i}: {mem/1e6:.2f} GB > {lim/1e6:.2f} GB',flush=True);return c,3
         print(f'worker {k} frame {i} mem {mem/1e6:.2f} GB',flush=True)
-        im=F.frame(i,W,H);cv2.imwrite(f[:-4]+'_.tmp.jpg',im[:,:,::-1],[cv2.IMWRITE_JPEG_QUALITY,96]);os.replace(f[:-4]+'_.tmp.jpg',f);c+=1
+        im=F.frame(i,W,H);ok=cv2.imwrite(f[:-4]+'_.tmp.jpg',im[:,:,::-1],[cv2.IMWRITE_JPEG_QUALITY,96])
+        if not ok or os.path.getsize(f[:-4]+'_.tmp.jpg')==0:print(f'worker {k} frame {i} write fail',flush=True);return c,4
+        os.replace(f[:-4]+'_.tmp.jpg',f);c+=1
     return c,0
 def render(d):
     W,H=map(int,opt('--size','1920x1080').split('x'));bud=float(opt('--budget','540'));m=load(d);F=m.Kahani;end=getattr(F,'END',0) or F.cuts[-1][1];T=int(round(end*30));out=os.path.abspath(f'frames{H}');os.makedirs(out,exist_ok=True)
@@ -109,7 +111,7 @@ def render(d):
         if have()==before and any(rc):print('Render ruk gaya, upar worker frame aur code dekho.');return 1
     c=have();sp=(time.time()-t0)/max(1,c-n0)
     if need<T and c>=need:print(f'TUKDA PURA: {need} frames in',out);return 0
-    if c<need:print(f'{c}/{need} frames ({100*c//need}%). Lagbhag {math.ceil((need-c)*sp/60)} minute aur. YAHI COMMAND DOBARA CHALAO.');return 0
+    if c<need:print(f'{c}/{need} frames ({100*c//need}%). Lagbhag {math.ceil((need-c)*sp/60)} minute aur. YAHI COMMAND DOBARA CHALAO.');return 1
     from engine import sound as S;nm=getattr(m,'NAAM','video');f=f'{nm}-{ {2160:"4k",1080:"1080p"}.get(H,str(H)+"p")}.mp4';au=['-i','mix.wav'] if os.path.exists('mix.wav') else []
     r=subprocess.run([S.ff(),'-y','-v','error','-framerate','30','-i',out+'/%06d.jpg',*au,'-t',f'{T/30:.4f}','-c:v','libx264','-preset','medium' if H<=1080 else 'fast','-crf','17','-pix_fmt','yuv420p','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-vf','scale=out_color_matrix=bt709:out_range=tv',*(['-c:a','aac','-b:a','256k'] if au else []),'-movflags','+faststart',f]);print('PURA HO GAYA ->' if r.returncode==0 else 'encode fail',os.path.abspath(f))
 def jaanch(d):
