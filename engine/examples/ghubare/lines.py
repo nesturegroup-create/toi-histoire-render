@@ -1,0 +1,32 @@
+E_='en-us'
+def V(v,p=1.,s=1.05):return dict(voice=v,pitch=p,speed=s,lang=E_)
+N=dict(voice=16,speed=1.12,lang=E_);KID=V(18,1.24);MOM=V(2,1.,1.04);GP=V(17,.90,.96);BRO=V(26,.90,.96);TEA=V(27,1.,1.);SEL=V(12,.95,1.1);ZAR=V(4,1.1);ROC=V(14,.94,1.05)
+def L(i,x,w,g,**k):return (i,x,{**w,'gap':g,**k})
+LINES=[L('k1',"Grandpa! Come down!",KID,.45),L('g1',"I'm trying!",GP,.25),
+ L('n1',"What if every word you never said, turned into a balloon?",N,.45),
+ L('n2',"It starts at dinner.",N,.55),L('m1',"So? Do you like it?",MOM,.30),L('k2',"Mmm. So good.",KID,.45),
+ L('n3',"And there it is. The thing you didn't say.",N,1.25),L('m2',"What's that?",MOM,.25),L('k3',"What's what?",KID,.25),
+ L('n4',"There's only one way to get rid of it.",N,1.05),L('k4',"It tastes like socks!",KID,.35),L('m3',"Oh, thank goodness. I hate it too!",MOM,1.0),
+ L('n5',"By morning, the whole town has balloons.",N,1.15),L('z1',"Does it suit me?",ZAR,.75),L('s1',"Gorgeous.",SEL,.25,speed=.95),
+ L('t1',"Any questions?",TEA,1.75),L('n6',"Nobody understood it. Nobody said so.",N,1.55),L('t2',"Good. Because I didn't either.",TEA,.45),
+ L('n7',"Rocco has been carrying his since second grade.",N,1.05),L('z2',"Nice balloon. Who's it for?",ZAR,.35),L('r1',"Nobody!",ROC,.30),
+ L('n8',"But here's the problem. Balloons add up.",N,1.25),L('n9',"Stay quiet long enough, and you leave the ground.",N,.35),
+ L('n10',"So the shop starts selling rocks.",N,.75),L('s2',"Rocks! Get your heavy rocks!",SEL,.25),
+ L('n11',"And everybody buys them. Because carrying a rock is easier than saying sorry.",N,.45),
+ L('n12',"Then there's your grandpa. One balloon. The biggest in town.",N,1.05),L('k5',"What's in it, Grandpa?",KID,.45),L('g2',"Air.",GP,.55),
+ L('n13',"His pockets are full of rocks. They have been for forty years.",N,1.20),
+ L('n14',"And next door lives another old man. With exactly the same balloon.",N,.55),L('k6',"Who's he?",KID,.55),L('g3',"Nobody.",GP,.55),
+ L('n15',"Between them, there's a chess game nobody finished. And a fence.",N,1.15),
+ L('n16',"Then one windy morning, his pocket rips.",N,1.0),L('g4',"Oh no.",GP,1.55),L('k7',"Grandpa!",KID,1.0),
+ L('n17',"He's too high. You can't reach him.",N,.75),L('n18',"Unless you had balloons too.",N,.35),
+ L('n19',"So you think of everything you never told anyone.",N,.55),L('n20',"The broken vase.",N,.40),L('n21',"The math test.",N,.40),L('n22',"The light you still sleep with.",N,.40),L('n23',"And the big one.",N,.45),
+ L('k8',"Grandpa! Just say it!",KID,3.7),L('g5',"It's too late. It's been forty years.",GP,.40),L('k9',"Say it to who?",KID,.40),
+ L('n24',"And then you see him.",N,.90),L('n25',"His rocks are still on his porch. He emptied his pockets himself.",N,.75),
+ L('g6',"That's my little brother.",GP,.70),L('g7',"I moved your bishop.",GP,1.7),L('b1',"I know.",BRO,.65),
+ L('n26',"Nothing happens. It was never about the bishop.",N,.85),L('g8',"I missed you.",GP,1.5,speed=.88),L('b2',"Every single day.",BRO,1.25,speed=.90),
+ L('n27',"Which is beautiful. Except, that was their only balloon.",N,1.15),L('g9',"Uh oh.",GP,.35),
+ L('n28',"Yours are the only ones left. And there's one way down.",N,1.35),
+ L('k11',"I broke the vase!",KID,.40),L("m4","You what?",MOM,1.10),L('k12',"I failed math!",KID,.35),L('m5',"You what?",MOM,1.10,pitch=1.12,speed=.92),L('k13',"I still sleep with the light on!",KID,.40),
+ L('n29',"One left.",N,1.30),L('k14',"Mom. I miss you when you work late.",KID,.65,speed=.95),L('m6',"I miss you too.",MOM,1.45,speed=.92),
+ L('n30',"The next day, the fence is gone.",N,2.4),L('r2',"I like you!",ROC,.85),L('z3',"I know.",ZAR,.45),
+ L('n31',"So, what have you been carrying?",N,1.0),L('b3',"Checkmate.",BRO,.95),L('b4',"Did you move my bishop again?",BRO,.90),L('g10',"No.",GP,1.0)]
