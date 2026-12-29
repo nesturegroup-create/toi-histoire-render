@@ -13,7 +13,8 @@
  darwaza DIR script|shots|sound|final   quality gate: PASS or a list of what to fix (exit code 1)
  jodo OUT.mp4 DIR1 DIR2 ..   joins finished parts of a long film into one video
  thumb DIR 5.2         4K still for the thumbnail                                -> thumbnail.png"""
-import sys,os,time,json,importlib.util,subprocess,math,glob,shutil
+import sys,os,time,json,importlib.util,subprocess,math,glob,shutil,faulthandler
+faulthandler.enable()
 HERE=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,HERE)
 NEED=dict(numpy='numpy',scipy='scipy',cv2='opencv-python-headless',cairo='pycairo',xatlas='xatlas',onnxruntime='onnxruntime',piper='piper-tts',imageio_ffmpeg='imageio-ffmpeg')
 def setup():
@@ -82,7 +83,10 @@ def worker(a):
         if (i//3)%n!=k:continue
         f=f'{out}/{i:06d}.jpg'
         if os.path.exists(f):continue
-        if time.time()>dead or resource.getrusage(resource.RUSAGE_SELF).ru_maxrss>2.6e6:return c,1
+        mem=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss;lim=float(os.environ.get('KAHANI_MEM_KB','6500000'))
+        if time.time()>dead:print(f'worker {k} time budget khatam frame {i}',flush=True);return c,2
+        if mem>lim:print(f'worker {k} memory guard frame {i}: {mem/1e6:.2f} GB > {lim/1e6:.2f} GB',flush=True);return c,3
+        print(f'worker {k} frame {i} mem {mem/1e6:.2f} GB',flush=True)
         im=F.frame(i,W,H);cv2.imwrite(f[:-4]+'_.tmp.jpg',im[:,:,::-1],[cv2.IMWRITE_JPEG_QUALITY,96]);os.replace(f[:-4]+'_.tmp.jpg',f);c+=1
     return c,0
 def render(d):
@@ -99,8 +103,10 @@ def render(d):
     have=lambda:sum(os.path.exists(f'{out}/{i:06d}.jpg') for i in range(*[int(x) for x in os.environ.get('TUKDA',f'0:{T}').split(':')]))
     dead=time.time()+bud;t0=time.time();n0=have()
     while time.time()<dead and have()<need:
+        before=have()
         ps=[subprocess.Popen([sys.executable,os.path.abspath(__file__),'_w',os.getcwd(),str(k),str(n),str(W),str(H),out,str(dead)],env={**os.environ,'OMP_NUM_THREADS':'1','OPENBLAS_NUM_THREADS':'1'}) for k in range(n)];rc=[p.wait() for p in ps]
-        if all(rc) and have()==n0:print('Render ruk gaya, upar ka error dekho.');return 1
+        print(f'render round: frames {before} -> {have()} of {need}, worker codes {rc}',flush=True)
+        if have()==before and any(rc):print('Render ruk gaya, upar worker frame aur code dekho.');return 1
     c=have();sp=(time.time()-t0)/max(1,c-n0)
     if need<T and c>=need:print(f'TUKDA PURA: {need} frames in',out);return 0
     if c<need:print(f'{c}/{need} frames ({100*c//need}%). Lagbhag {math.ceil((need-c)*sp/60)} minute aur. YAHI COMMAND DOBARA CHALAO.');return 0
@@ -126,7 +132,7 @@ if __name__=='__main__':
     if not a or a[0] in('-h','--help'):print(__doc__);sys.exit()
     c=a[0]
     if c=='setup':sys.exit(setup() or 0)
-    if c=='_w':n,rs=worker((a[1],int(a[2]),int(a[3]),int(a[4]),int(a[5]),a[6],float(a[7])));sys.exit(0)
+    if c=='_w':n,rs=worker((a[1],int(a[2]),int(a[3]),int(a[4]),int(a[5]),a[6],float(a[7])));print(f'worker done frames {n} code {rs}',flush=True);sys.exit(rs)
     d=a[1]
     if c=='jodo':sys.exit(jodo(a[1],a[2:]))
     if c=='darwaza':sys.exit(darwaza(d,a[2] if len(a)>2 else 'script'))
